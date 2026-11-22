@@ -14,7 +14,7 @@ INFO_KEMATANGAN = {
         'judul': 'Buah Mentah (Unripe)',
         'warna': '#22c55e',  # Hijau
         'badge': 'Belum Siap Panen',
-        'ciri_fisik': 'Buah berwarna hijau pekat menyeluruh, permukaan kulit masih keras, dan belum ada buah yang memberondol (lepas dari tandan).',
+        'ciri_fisik': 'Buah berwarna hitam pekat atau ungu gelap menyeluruh, permukaan kulit masih keras, dan belum ada buah yang memberondol (lepas dari tandan).',
         'kandungan': 'Kadar rendemen minyak (CPO) sangat rendah (<12%), kandungan air dan getah masih sangat tinggi.',
         'rekomendasi': 'Jangan dipanen. Biarkan tandan tetap di pohon hingga warna kulit berubah menjadi oranye-kemerahan dan mulai memberondol.'
     },
@@ -22,7 +22,7 @@ INFO_KEMATANGAN = {
         'judul': 'Buah Mengkal (Underripe)',
         'warna': '#eab308',  # Kuning
         'badge': 'Hampir Matang',
-        'ciri_fisik': 'Warna kulit buah mulai bergradasi dari hijau menjadi kekuningan atau kemerahan pada bagian ujung, baru terdapat sedikit brondolan alami.',
+        'ciri_fisik': 'Warna kulit buah mulai bergradasi dari hitam keunguan pada bagian pangkal menjadi kemerahan atau oranye pada bagian ujung, baru terdapat sedikit brondolan alami.',
         'kandungan': 'Kadar minyak mulai terbentuk (sekitar 14%–18%), namun belum mencapai titik rendemen maksimal.',
         'rekomendasi': 'Tunda panen selama 3–7 hari ke depan hingga seluruh buah berubah warna menjadi oranye-merah cerah dan jumlah brondolan mencukupi.'
     },
@@ -59,7 +59,8 @@ def detect():
 
     # Jalankan deteksi menggunakan model YOLOv8
     # Turunkan conf ke 0.20 dan aktifkan augmentasi TTA agar objek kecil/banyak lebih mudah terbaca
-    results = model.predict(img, conf=0.20, iou=0.45, augment=True)
+    # Saring deteksi lemah (< 35%) dan cegah kotak ganda bertumpuk pada objek yang sama
+    results = model.predict(img, conf=0.35, iou=0.45, agnostic_nms=True, augment=True)
     detections = []
 
     for r in results:
