@@ -1,4 +1,6 @@
 import io
+import torch
+import torchvision
 from flask import Flask, render_template, request, jsonify
 from PIL import Image
 from ultralytics import YOLO
@@ -56,19 +58,61 @@ def detect():
     file = request.files['image']
     img = Image.open(io.BytesIO(file.read())).convert('RGB')
     width, height = img.size
+    img_area = width * height
 
-    # Jalankan deteksi menggunakan model YOLOv8
-    # Turunkan conf ke 0.20 dan aktifkan augmentasi TTA agar objek kecil/banyak lebih mudah terbaca
-    # Saring deteksi lemah (< 35%) dan cegah kotak ganda bertumpuk pada objek yang sama
-    results = model.predict(img, conf=0.35, iou=0.45, agnostic_nms=True, augment=True)
+    conf_thresh = float(request.form.get('conf', 0.14))
+
+    all_boxes = []
+    all_scores = []
+    all_cls = []
+
+    # 1. Pemindaian gambar penuh (untuk tandan ukuran besar/normal)
+    res_full = model.predict(
+        img, conf=conf_thresh, iou=0.50, imgsz=1280, agnostic_nms=True, augment=True, verbose=False
+    )[0]
+    for box in res_full.boxes:
+        x1, y1, x2, y2 = box.xyxy[0].tolist()
+        all_boxes.append([x1, y1, x2, y2])
+        all_scores.append(float(box.conf[0]))
+        all_cls.append(int(box.cls[0]))
+
+    # 2. Pemindaian Grid Slicing 2x2 overlapping (zoom otomatis ke bagian tengah tumpukan)
+    x_ranges = [(0, int(width * 0.60)), (int(width * 0.40), width)]
+    y_ranges = [(0, int(height * 0.60)), (int(height * 0.40), height)]
+
+    for x_start, x_end in x_ranges:
+        for y_start, y_end in y_ranges:
+            tile = img.crop((x_start, y_start, x_end, y_end))
+            res_tile = model.predict(
+                tile, conf=max(conf_thresh, 0.16), iou=0.50, imgsz=640, agnostic_nms=True, verbose=False
+            )[0]
+            for box in res_tile.boxes:
+                bx1, by1, bx2, by2 = box.xyxy[0].tolist()
+                gx1, gy1 = bx1 + x_start, by1 + y_start
+                gx2, gy2 = bx2 + x_start, by2 + y_start
+
+                # Cegah kotak raksasa yang membungkus satu blok tumpukan sekaligus
+                box_area = (gx2 - gx1) * (gy2 - gy1)
+                if box_area / img_area > 0.55:
+                    continue
+
+                all_boxes.append([gx1, gy1, gx2, gy2])
+                all_scores.append(float(box.conf[0]))
+                all_cls.append(int(box.cls[0]))
+
     detections = []
+    if len(all_boxes) > 0:
+        boxes_t = torch.tensor(all_boxes, dtype=torch.float32)
+        scores_t = torch.tensor(all_scores, dtype=torch.float32)
 
-    for r in results:
-        for box in r.boxes:
-            cls_id = int(box.cls[0])
-            label = model.names[cls_id].lower()
-            conf = round(float(box.conf[0]) * 100, 1)
-            x1, y1, x2, y2 = box.xyxy[0].tolist()
+        # Gabungkan & hapus kotak ganda dari area overlap menggunakan NMS
+        keep_idx = torchvision.ops.nms(boxes_t, scores_t, iou_threshold=0.42)
+
+        for idx in keep_idx:
+            i = int(idx)
+            x1, y1, x2, y2 = all_boxes[i]
+            conf = round(all_scores[i] * 100, 1)
+            label = model.names[all_cls[i]].lower().replace('_', ' ')
 
             info = INFO_KEMATANGAN.get(label, {
                 'judul': label.title(),
