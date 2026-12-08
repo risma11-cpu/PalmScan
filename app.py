@@ -5,7 +5,7 @@ from flask import Flask, render_template, request, jsonify
 from PIL import Image
 from ultralytics import YOLO
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder='.')
 
 # Muat model terbaik hasil training YOLOv8
 model = YOLO('best.pt')
