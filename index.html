@@ -258,7 +258,7 @@ fileInput.addEventListener('change', async (e)=>{
 
   const formData=new FormData(); formData.append('image',file);
   const minDelay=new Promise(r=>setTimeout(r,1600));
-  const fetchPromise=fetch('/detect',{method:'POST',body:formData}).then(r=>r.json());
+  const fetchPromise=fetch('https://cimaiiyah.pythonanywhere.com/palmscan/detect', {
 
   let data;
   try{ [,data]=await Promise.all([minDelay,fetchPromise]); }
